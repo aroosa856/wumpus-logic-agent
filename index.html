@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wumpus World — Knowledge-Based Agent</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+:root{
+  --bg:#0a0c10;--bg2:#111318;--bg3:#181c24;--bg4:#1e2330;
+  --border:rgba(255,255,255,.07);--border2:rgba(255,255,255,.12);
+  --text:#e8eaf0;--text2:#8b90a0;--text3:#555a6a;
+  --accent:#4f9eff;--green:#22c55e;--green-bg:rgba(34,197,94,.12);--green-b:rgba(34,197,94,.3);
+  --red:#ef4444;--red-bg:rgba(239,68,68,.12);--red-b:rgba(239,68,68,.3);
+  --yellow:#f59e0b;--yellow-bg:rgba(245,158,11,.12);--yellow-b:rgba(245,158,11,.3);
+  --purple:#a855f7;--cyan:#06b6d4;
+  --mono:'JetBrains Mono',monospace;--sans:'Space Grotesk',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh;overflow-x:hidden;}
+
+/* ── HEADER ── */
+.header{display:flex;align-items:center;justify-content:space-between;
+  padding:14px 24px;border-bottom:1px solid var(--border);background:var(--bg2);
+  position:sticky;top:0;z-index:100;}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;letter-spacing:-.3px;}
+.logo-icon{width:32px;height:32px;background:linear-gradient(135deg,var(--accent),var(--purple));
+  border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px;}
+.badge{font-size:10px;font-family:var(--mono);background:var(--bg3);border:1px solid var(--border2);
+  color:var(--text2);padding:2px 8px;border-radius:20px;letter-spacing:.5px;text-transform:uppercase;}
+
+/* ── LAYOUT ── */
+.app{display:grid;grid-template-columns:280px 1fr 290px;height:calc(100vh - 57px);overflow:hidden;}
+.panel{background:var(--bg2);overflow-y:auto;display:flex;flex-direction:column;scrollbar-width:thin;scrollbar-color:var(--border2) transparent;}
+.panel-left{border-right:1px solid var(--border);}
+.panel-right{border-left:1px solid var(--border);}
+.panel::-webkit-scrollbar{width:4px;}
+.panel::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px;}
+.ps{padding:14px;border-bottom:1px solid var(--border);}
+.pl{font-size:10px;font-family:var(--mono);text-transform:uppercase;letter-spacing:1.5px;
+  color:var(--text3);margin-bottom:10px;display:flex;align-items:center;gap:6px;}
+.pl::after{content:'';flex:1;height:1px;background:var(--border);}
+
+/* ── CENTER ── */
+.main{display:flex;flex-direction:column;align-items:center;overflow-y:auto;
+  padding:20px;gap:16px;background:var(--bg);scrollbar-width:thin;scrollbar-color:var(--border2) transparent;}
+.main::-webkit-scrollbar{width:4px;}
+.main::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px;}
+
+/* ── FORM ELEMENTS ── */
+.cfg-row{display:flex;align-items:center;gap:8px;margin-bottom:9px;}
+.cfg-row label{font-size:12px;color:var(--text2);min-width:75px;}
+input[type=number]{background:var(--bg3);border:1px solid var(--border2);color:var(--text);
+  border-radius:6px;padding:6px 10px;font-family:var(--mono);font-size:13px;width:68px;outline:none;transition:border-color .15s;}
+input[type=number]:focus{border-color:var(--accent);}
+input[type=range]{flex:1;accent-color:var(--accent);}
+.rv{font-family:var(--mono);font-size:12px;color:var(--accent);min-width:32px;text-align:right;}
+
+/* ── BUTTONS ── */
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:8px;
+  font-family:var(--sans);font-weight:600;font-size:13px;cursor:pointer;border:none;
+  transition:all .15s;letter-spacing:-.1px;}
+.btn-primary{background:var(--accent);color:#fff;}
+.btn-primary:hover{background:#3b8ef0;transform:translateY(-1px);}
+.btn-primary:active{transform:translateY(0);}
+.btn-secondary{background:var(--bg3);color:var(--text);border:1px solid var(--border2);}
+.btn-secondary:hover{background:var(--bg4);}
+.btn-success{background:var(--green-bg);color:var(--green);border:1px solid var(--green-b);}
+.btn-success:hover{background:rgba(34,197,94,.2);}
+.btn-danger{background:var(--red-bg);color:var(--red);border:1px solid var(--red-b);}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap;}
+.btn:disabled{opacity:.35;cursor:not-allowed;transform:none!important;}
+
+/* ── STATUS BAR ── */
+.sbar{width:100%;max-width:600px;background:var(--bg2);border:1px solid var(--border);
+  border-radius:10px;padding:11px 16px;display:flex;align-items:center;gap:12px;}
+.sdot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+.sdot.active{background:var(--green);box-shadow:0 0 8px var(--green);animation:pulse 1.5s ease infinite;}
+.sdot.idle{background:var(--text3);}
+.sdot.win{background:var(--yellow);box-shadow:0 0 8px var(--yellow);}
+.sdot.dead{background:var(--red);box-shadow:0 0 8px var(--red);}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
+.stext{font-size:13px;color:var(--text2);flex:1;}
+.sscore{font-family:var(--mono);font-size:13px;color:var(--accent);}
+
+/* ── CANVAS ── */
+#grid-canvas{display:block;border:1px solid var(--border2);border-radius:12px;background:var(--bg2);cursor:crosshair;}
+
+/* ── LEGEND ── */
+.legend{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;}
+.li{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text2);}
+.ld{width:13px;height:13px;border-radius:3px;flex-shrink:0;}
+
+/* ── METRICS ── */
+.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;}
+.mc{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:10px 12px;}
+.mlabel{font-size:10px;font-family:var(--mono);text-transform:uppercase;letter-spacing:1px;color:var(--text3);margin-bottom:3px;}
+.mval{font-size:21px;font-weight:700;font-family:var(--mono);}
+.mval.a{color:var(--accent)}.mval.g{color:var(--green)}.mval.r{color:var(--red)}.mval.y{color:var(--yellow)}
+
+/* ── PERCEPT TAGS ── */
+.ptags{display:flex;flex-wrap:wrap;gap:5px;min-height:26px;}
+.ptag{padding:3px 9px;border-radius:20px;font-size:11px;font-family:var(--mono);font-weight:600;
+  text-transform:uppercase;letter-spacing:.5px;animation:pop .2s ease;}
+@keyframes pop{from{transform:scale(.8);opacity:0}to{transform:scale(1);opacity:1}}
+.tag-breeze{background:var(--yellow-bg);color:var(--yellow);border:1px solid var(--yellow-b);}
+.tag-stench{background:var(--red-bg);color:var(--red);border:1px solid var(--red-b);}
+.tag-glitter{background:var(--yellow-bg);color:#fbbf24;border:1px solid var(--yellow-b);}
+.tag-none{color:var(--text3);font-size:12px;font-family:var(--mono);}
+
+/* ── LOGS ── */
+.kblog{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:9px 11px;
+  font-family:var(--mono);font-size:11px;line-height:1.7;height:155px;overflow-y:auto;
+  scrollbar-width:thin;scrollbar-color:var(--border2) transparent;}
+.kblog::-webkit-scrollbar{width:3px;}
+.kblog::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px;}
+.le{color:var(--text2);}
+.le.inference{color:var(--accent);}
+.le.safe{color:var(--green);}
+.le.danger{color:var(--red);}
+.le.move{color:var(--yellow);}
+.le.win{color:#fbbf24;font-weight:600;}
+.le.info{color:var(--purple);}
+
+.reslog{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:9px 11px;
+  font-family:var(--mono);font-size:10.5px;line-height:1.75;height:190px;overflow-y:auto;
+  scrollbar-width:thin;scrollbar-color:var(--border2) transparent;}
+.reslog::-webkit-scrollbar{width:3px;}
+.rs{color:var(--text3);}
+.rs.step{color:var(--text2);}
+.rs.contradiction{color:var(--green);font-weight:600;}
+.rs.assumption{color:var(--cyan);}
+.rs.unknown{color:var(--red);}
+.rs.info{color:var(--text2);}
+
+/* ── FORMULA BOX ── */
+.formula{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px 11px;
+  font-family:var(--mono);font-size:11px;color:var(--text2);margin-bottom:7px;
+  word-break:break-all;line-height:1.65;}
+
+/* ── AGENT POS ── */
+.apos{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:13px;
+  background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin-bottom:9px;}
+.apos .pv{color:var(--accent);}
+
+/* ── TOOLTIP ── */
+.tooltip{position:fixed;background:var(--bg2);border:1px solid var(--border2);
+  border-radius:8px;padding:8px 12px;font-family:var(--mono);font-size:11px;
+  color:var(--text);pointer-events:none;z-index:200;display:none;line-height:1.75;min-width:140px;}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">
+    <div class="logo-icon">🧠</div>
+    Wumpus World Agent
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;">
+    <span class="badge">Knowledge-Based Agent</span>
+    <span class="badge">Propositional Logic · Flask/Python</span>
+  </div>
+</div>
+
+<div class="app">
+
+  <!-- ── LEFT PANEL ── -->
+  <div class="panel panel-left">
+
+    <div class="ps">
+      <div class="pl">Environment Config</div>
+      <div class="cfg-row"><label>Rows</label>
+        <input type="number" id="i-rows" value="4" min="3" max="8"></div>
+      <div class="cfg-row"><label>Columns</label>
+        <input type="number" id="i-cols" value="4" min="3" max="8"></div>
+      <div class="cfg-row"><label>Pit %</label>
+        <input type="range" id="i-pit" min="5" max="50" value="20"
+          oninput="document.getElementById('pit-v').textContent=this.value+'%'">
+        <span class="rv" id="pit-v">20%</span></div>
+      <div class="cfg-row"><label>Gold</label>
+        <input type="number" id="i-gold" value="1" min="1" max="3"></div>
+      <div style="margin-top:11px;">
+        <button class="btn btn-primary" onclick="newEpisode()" style="width:100%;justify-content:center;">
+          ⚡ New Episode
+        </button>
+      </div>
+    </div>
+
+    <div class="ps">
+      <div class="pl">Agent Controls</div>
+      <div class="btn-row" style="margin-bottom:9px;">
+        <button class="btn btn-success" id="btn-step" onclick="doStep()" style="flex:1;justify-content:center;" disabled>
+          → Step
+        </button>
+        <button class="btn btn-secondary" id="btn-auto" onclick="toggleAuto()" style="flex:1;justify-content:center;" disabled>
+          ▶ Auto
+        </button>
+      </div>
+      <div class="cfg-row"><label>Speed</label>
+        <input type="range" id="i-speed" min="150" max="2000" value="700" step="50"
+          oninput="updateSpeed(this.value)">
+        <span class="rv" id="speed-v">0.7s</span></div>
+      <div style="margin-top:7px;">
+        <button class="btn btn-danger" id="btn-shoot" onclick="doShoot()"
+          style="width:100%;justify-content:center;" disabled>
+          🏹 Shoot Arrow
+        </button>
+      </div>
+    </div>
+
+    <div class="ps">
+      <div class="pl">Agent Position</div>
+      <div class="apos">Position: <span class="pv" id="agent-pos">(–,–)</span></div>
+      <div class="pl" style="margin-top:8px;">Active Percepts</div>
+      <div class="ptags" id="percept-tags"><span class="tag-none">none</span></div>
+    </div>
+
+    <div class="ps" style="flex:1;">
+      <div class="pl">KB Agent Log</div>
+      <div class="kblog" id="kb-log"></div>
+    </div>
+
+  </div>
+
+  <!-- ── CENTER ── -->
+  <div class="main">
+
+    <div class="sbar">
+      <div class="sdot idle" id="sdot"></div>
+      <div class="stext" id="stext">Configure parameters and press ⚡ New Episode to begin.</div>
+      <div class="sscore" id="sscore">Score: 0</div>
+    </div>
+
+    <canvas id="grid-canvas" width="480" height="480"></canvas>
+
+    <div class="legend">
+      <div class="li"><div class="ld" style="background:#0f2440;border:1px solid #4f9eff;"></div>Agent</div>
+      <div class="li"><div class="ld" style="background:#0d2415;border:1px solid #1c4a20;"></div>Visited / Safe</div>
+      <div class="li"><div class="ld" style="background:#142214;border:1px solid #22c55e;"></div>KB-Inferred Safe</div>
+      <div class="li"><div class="ld" style="background:#2a0a0a;border:1px solid #ef4444;"></div>Confirmed Danger</div>
+      <div class="li"><div class="ld" style="background:#1a1c22;border:1px solid #3a3f50;"></div>Unknown</div>
+    </div>
+
+  </div>
+
+  <!-- ── RIGHT PANEL ── -->
+  <div class="panel panel-right">
+
+    <div class="ps">
+      <div class="pl">Inference Metrics</div>
+      <div class="mgrid">
+        <div class="mc"><div class="mlabel">Inferences</div><div class="mval a" id="m-inf">0</div></div>
+        <div class="mc"><div class="mlabel">KB Clauses</div><div class="mval" id="m-cl">0</div></div>
+        <div class="mc"><div class="mlabel">Steps</div><div class="mval y" id="m-st">0</div></div>
+        <div class="mc"><div class="mlabel">Safe Cells</div><div class="mval g" id="m-sa">0</div></div>
+      </div>
+    </div>
+
+    <div class="ps">
+      <div class="pl">Last KB Assertion (TELL)</div>
+      <div class="formula" id="kb-formula">—</div>
+      <div class="pl" style="margin-top:6px;">Last Resolution Query (ASK)</div>
+      <div class="formula" id="query-formula">—</div>
+    </div>
+
+    <div class="ps" style="flex:1;">
+      <div class="pl">Resolution Refutation Trace</div>
+      <div class="reslog" id="res-log"></div>
+    </div>
+
+    <div class="ps">
+      <div class="pl">CNF Clause Pool (Last Query)</div>
+      <div class="kblog" id="cnf-log" style="height:115px;"></div>
+    </div>
+
+  </div>
+
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+// ─────────────────────────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────────────────────────
+let state = null;
+let autoTimer = null;
+let autoRunning = false;
+let autoInterval = 700;
+
+const canvas = document.getElementById('grid-canvas');
+const ctx    = canvas.getContext('2d');
+
+// ─────────────────────────────────────────────────────────────
+// API CALLS
+// ─────────────────────────────────────────────────────────────
+async function api(path, body=null){
+  const opts = { method: body ? 'POST' : 'GET',
+                 headers:{'Content-Type':'application/json'} };
+  if(body) opts.body = JSON.stringify(body);
+  const r = await fetch(path, opts);
+  return r.json();
+}
+
+async function newEpisode(){
+  stopAuto();
+  const rows       = +document.getElementById('i-rows').value  || 4;
+  const cols       = +document.getElementById('i-cols').value  || 4;
+  const pit_chance = (+document.getElementById('i-pit').value  || 20) / 100;
+  const num_gold   = +document.getElementById('i-gold').value  || 1;
+  const res = await api('/api/new', {rows, cols, pit_chance, num_gold});
+  if(res.ok){ state = res.state; render(); }
+}
+
+async function doStep(){
+  if(!state || state.dead || state.won) return;
+  const res = await api('/api/step', {state});
+  if(res.ok){ state = res.state; render(); }
+}
+
+async function doShoot(){
+  if(!state) return;
+  const res = await api('/api/shoot', {state});
+  if(res.ok){ state = res.state; render(); }
+}
+
+function toggleAuto(){
+  autoRunning ? stopAuto() : startAuto();
+}
+function startAuto(){
+  if(!state || state.dead || state.won) return;
+  autoRunning = true;
+  document.getElementById('btn-auto').textContent = '⏸ Pause';
+  autoTimer = setInterval(async () => {
+    if(!state || state.dead || state.won){ stopAuto(); return; }
+    const res = await api('/api/step', {state});
+    if(res.ok){ state = res.state; render(); }
+    if(state.dead || state.won) stopAuto();
+  }, autoInterval);
+}
+function stopAuto(){
+  autoRunning = false;
+  clearInterval(autoTimer);
+  const b = document.getElementById('btn-auto');
+  if(b) b.textContent = '▶ Auto';
+}
+function updateSpeed(v){
+  autoInterval = +v;
+  document.getElementById('speed-v').textContent = (+v/1000).toFixed(1)+'s';
+  if(autoRunning){ stopAuto(); startAuto(); }
+}
+
+// ─────────────────────────────────────────────────────────────
+// RENDER
+// ─────────────────────────────────────────────────────────────
+function cs(){
+  if(!state) return 90;
+  const maxW = Math.min(window.innerWidth - 620, 680);
+  const maxH = window.innerHeight - 210;
+  return Math.floor(Math.min(maxW, maxH) / Math.max(state.world.rows, state.world.cols));
+}
+
+function render(){
+  if(!state) return;
+  renderGrid();
+  renderUI();
+}
+
+function renderGrid(){
+  const s = state;
+  const rows = s.world.rows, cols = s.world.cols;
+  const sz = cs();
+  canvas.width  = sz * cols;
+  canvas.height = sz * rows;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  const visitedSet  = new Set(s.visited);
+  const safeSet     = new Set(s.confirmed_safe);
+  const pitSet      = new Set(s.confirmed_pit);
+  const wumpSet     = new Set(s.confirmed_wumpus);
+
+  for(let r=0;r<rows;r++){
+    for(let c=0;c<cols;c++){
+      const x = c*sz, y = r*sz;
+      const k = `${r},${c}`;
+      const isAgent   = s.row===r && s.col===c;
+      const isVisited = visitedSet.has(k);
+      const isSafe    = safeSet.has(k);
+      const isPit     = pitSet.has(k);
+      const isWump    = wumpSet.has(k);
+
+      // Background
+      let bg = '#1a1c22';
+      if(isAgent)   bg = '#0f2440';
+      else if(isPit || isWump) bg = isPit ? '#2a0a0a' : '#2a0a18';
+      else if(isVisited) bg = '#0d2415';
+      else if(isSafe)    bg = '#142214';
+
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.roundRect(x+2,y+2,sz-4,sz-4,6);
+      ctx.fill();
+
+      // Border
+      let bc = '#2a2d38';
+      if(isAgent)   bc = '#4f9eff';
+      else if(isVisited || isSafe) bc = '#1c4a20';
+      else if(isPit)  bc = '#ef4444';
+      else if(isWump) bc = '#f97316';
+
+      ctx.strokeStyle = bc;
+      ctx.lineWidth   = isAgent ? 2 : 1;
+      ctx.beginPath();
+      ctx.roundRect(x+2,y+2,sz-4,sz-4,6);
+      ctx.stroke();
+
+      // Coord label
+      if(sz > 55){
+        ctx.fillStyle = '#2a2e3a';
+        ctx.font = `${Math.max(9,sz*.11)}px JetBrains Mono`;
+        ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+        ctx.fillText(`${r+1},${c+1}`, x+5, y+4);
+      }
+
+      // Icons
+      const fsz = Math.max(14, sz*.36);
+      ctx.font = `${fsz}px serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const cx2 = x+sz/2, cy2 = y+sz/2;
+
+      if(isAgent){
+        ctx.fillText('🤖', cx2, cy2);
+        if(s.has_gold){
+          ctx.font=`${Math.max(9,fsz*.5)}px serif`;
+          ctx.fillText('💰', cx2+sz*.2, cy2-sz*.2);
+        }
+      } else if(isVisited){
+        const cell = s.world.grid[r][c];
+        const icons=[];
+        if(cell.breeze) icons.push('💨');
+        if(cell.stench && s.world.wumpus_alive) icons.push('💀');
+        if(cell.gold)   icons.push('✨');
+        if(!icons.length) icons.push('✅');
+        ctx.font=`${Math.max(11,sz*.26)}px serif`;
+        icons.forEach((ic,i)=>{
+          ctx.fillText(ic, cx2+(i-(icons.length-1)/2)*sz*.28, cy2);
+        });
+      } else if(isSafe && !isVisited){
+        ctx.fillStyle='#22c55e';
+        ctx.font=`bold ${Math.max(9,sz*.13)}px JetBrains Mono`;
+        ctx.fillText('SAFE', cx2, cy2);
+      } else if(isPit){
+        ctx.font=`${fsz}px serif`;
+        ctx.fillText('🕳️', cx2, cy2);
+      } else if(isWump){
+        ctx.font=`${fsz}px serif`;
+        ctx.fillText('👹', cx2, cy2);
+      }
+    }
+  }
+}
+
+function renderUI(){
+  const s = state;
+
+  // Status bar
+  const dot = document.getElementById('sdot');
+  dot.className = 'sdot';
+  let stxt = '';
+  if(s.dead){
+    dot.classList.add('dead');
+    stxt = '💀 Agent is dead. Start a new episode.';
+  } else if(s.won){
+    dot.classList.add('win');
+    stxt = '🎉 Mission complete! Gold retrieved.';
+  } else {
+    dot.classList.add('active');
+    stxt = `Agent at (${s.row+1},${s.col+1}) — reasoning and exploring.`;
+  }
+  document.getElementById('stext').textContent = stxt;
+  document.getElementById('sscore').textContent = `Score: ${s.score}`;
+  document.getElementById('agent-pos').textContent = `(${s.row+1},${s.col+1})`;
+
+  // Percepts
+  const pd = document.getElementById('percept-tags');
+  pd.innerHTML = '';
+  if(!s.last_percepts.length){
+    pd.innerHTML='<span class="tag-none">none</span>';
+  } else {
+    s.last_percepts.forEach(p=>{
+      const t=document.createElement('span');
+      t.className=`ptag tag-${p}`;
+      t.textContent=p.toUpperCase();
+      pd.appendChild(t);
+    });
+  }
+
+  // Metrics
+  document.getElementById('m-inf').textContent = s.kb.inference_count;
+  document.getElementById('m-cl').textContent  = s.kb.clause_count;
+  document.getElementById('m-st').textContent  = s.steps;
+  document.getElementById('m-sa').textContent  = s.confirmed_safe.length;
+
+  // Formulas
+  document.getElementById('kb-formula').textContent   = s.last_assertion || '—';
+  document.getElementById('query-formula').textContent = s.last_query    || '—';
+
+  // Resolution log
+  const rl = document.getElementById('res-log');
+  rl.innerHTML='';
+  (s.kb.resolution_log||[]).forEach(step=>{
+    const d=document.createElement('div');
+    d.className=`rs ${step.type}`;
+    d.textContent=step.text;
+    rl.appendChild(d);
+  });
+  rl.scrollTop=rl.scrollHeight;
+
+  // CNF log
+  const cl = document.getElementById('cnf-log');
+  cl.innerHTML='';
+  const cnf = s.kb.cnf_log||[];
+  cnf.slice(0,22).forEach(clause=>{
+    const d=document.createElement('div');
+    d.className='le';
+    d.textContent=clause.length===0 ? '⊥ (empty clause)' : `(${clause.join(' ∨ ')})`;
+    cl.appendChild(d);
+  });
+  if(cnf.length>22){
+    const d=document.createElement('div');
+    d.className='le';
+    d.textContent=`... +${cnf.length-22} more clauses`;
+    cl.appendChild(d);
+  }
+
+  // KB log
+  const kbl = document.getElementById('kb-log');
+  kbl.innerHTML='';
+  (s.game_log||[]).forEach(e=>{
+    const d=document.createElement('div');
+    d.className=`le ${e.type}`;
+    d.textContent=e.text;
+    kbl.appendChild(d);
+  });
+  kbl.scrollTop=kbl.scrollHeight;
+
+  // Buttons
+  const canAct = !s.dead && !s.won;
+  document.getElementById('btn-step').disabled  = !canAct;
+  document.getElementById('btn-auto').disabled  = !canAct;
+  document.getElementById('btn-shoot').disabled = !canAct || !s.has_arrow;
+}
+
+// ─────────────────────────────────────────────────────────────
+// TOOLTIP
+// ─────────────────────────────────────────────────────────────
+canvas.addEventListener('mousemove', e=>{
+  if(!state) return;
+  const rect = canvas.getBoundingClientRect();
+  const sz = cs();
+  const c = Math.floor((e.clientX-rect.left)/sz);
+  const r = Math.floor((e.clientY-rect.top)/sz);
+  if(r<0||r>=state.world.rows||c<0||c>=state.world.cols) return;
+  const k=`${r},${c}`;
+  const visited = state.visited.includes(k);
+  const safe    = state.confirmed_safe.includes(k);
+  const cell    = state.world.grid[r][c];
+  const tt = document.getElementById('tooltip');
+  let html = `<b>(${r+1},${c+1})</b><br>`;
+  html += `Visited: ${visited?'✓':'✗'}<br>`;
+  html += `KB Safe: ${safe?'✓':'✗'}<br>`;
+  if(visited || state.dead){
+    html += `Pit: ${cell.pit?'⚠️':'✗'} Wumpus: ${cell.wumpus?'⚠️':'✗'}<br>`;
+    const p=[];
+    if(cell.breeze) p.push('Breeze');
+    if(cell.stench) p.push('Stench');
+    if(cell.gold)   p.push('Glitter');
+    html += `Percepts: ${p.join(', ')||'none'}`;
+  }
+  tt.innerHTML=html;
+  tt.style.display='block';
+  tt.style.left=(e.clientX+14)+'px';
+  tt.style.top=(e.clientY-8)+'px';
+});
+canvas.addEventListener('mouseleave', ()=>{ document.getElementById('tooltip').style.display='none'; });
+
+// Start first episode on load
+newEpisode();
+</script>
+</body>
+</html>
